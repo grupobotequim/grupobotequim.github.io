@@ -402,7 +402,7 @@ function cardAguardando(ents) {
   const ag = ents.filter((e) => e.status === 'aguardando')
   if (!ag.length) return ''
   return `<div class="card" style="border:2px solid #e8a33d"><h2>✍️ Aguardando aceite <span class="chip a">${ag.length}</span></h2><div class="sub">Entregas que a pessoa ainda não assinou no celular. Toque em "QR / link" pra mostrar de novo.</div>
-    ${ag.map((e) => `<div class="row" style="align-items:center;border-top:1px solid var(--bord);padding:8px 0;margin-top:6px"><div style="flex:3"><b>${esc(e.pessoa_nome)}</b> <span class="sub">${esc(nomeCasa(e.casa_id) || '')}</span><div>${itemTxt(e)}${e.demo ? ' <span class="chip demo">DEMO</span>' : ''} <span class="sub">· desde ${brc(e.data_entrega)}</span></div></div>
+    ${ag.map((e) => `<div class="row" style="align-items:center;border-top:1px solid var(--bord);padding:8px 0;margin-top:6px"><div style="flex:3"><b>${esc(e.pessoa_nome)}</b> <span class="sub">${esc(nomeCasa(e.casa_id) || '')}</span><div>${itemTxt(e)}${e.demo ? ' <span class="chip demo">DEMO</span>' : ''} <span class="sub">· desde ${brc(e.data_entrega)}</span>${e.aceite_envio === 'enviado' ? ' <span class="chip v">📲 mandado no WhatsApp</span>' : ''}</div></div>
       <button class="mini" style="flex:0;white-space:nowrap" onclick="verAceite(${e.id})">QR / link</button><button class="mini perigo" style="flex:0" onclick="apagarEnt(${e.id})">×</button></div>`).join('')}</div>`
 }
 async function novaEntregaNota() {
@@ -440,22 +440,39 @@ async function gerarAceite(pid) {
   try {
     let por = ''; try { por = localStorage.getItem('qual_entrega_por') || '' } catch {}
     const r = await api('/api/qualidade/epi/aceite', { nota_item_id: ITEM_N.id, pessoa_id: p.id, pessoa_nome: p.nome, casa_id: casaPessoa(p.casa) || EPI_F.casa || '', qtd, entregue_por: por })
-    mostrarAceite(r.token, p.nome, `${qtd}× ${ITEM_N.descricao}${ITEM_N.tamanho ? ' (' + ITEM_N.tamanho + ')' : ''}`); telaEpi()
+    mostrarAceite(r.id, r.token, p.nome, `${qtd}× ${ITEM_N.descricao}${ITEM_N.tamanho ? ' (' + ITEM_N.tamanho + ')' : ''}`); telaEpi()
   } catch (e) { toast('⚠️ ' + e.message) }
 }
 async function verAceite(id) {
-  try { const r = await api('/api/qualidade/epi/aceite-link/' + id); const e = (await api('/api/qualidade/epi/entregas')).entregas.find((x) => x.id === id) || {}; mostrarAceite(r.token, e.pessoa_nome || '', `${e.qtd || 1}× ${e.item_nome || ''}${e.tamanho ? ' (' + e.tamanho + ')' : ''}`) } catch (e) { toast('⚠️ ' + e.message) }
+  try { const r = await api('/api/qualidade/epi/aceite-link/' + id); const e = (await api('/api/qualidade/epi/entregas')).entregas.find((x) => x.id === id) || {}; mostrarAceite(id, r.token, e.pessoa_nome || '', `${e.qtd || 1}× ${e.item_nome || ''}${e.tamanho ? ' (' + e.tamanho + ')' : ''}`) } catch (e) { toast('⚠️ ' + e.message) }
 }
 function carregarQR() { return window.QRCode ? Promise.resolve() : new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; s.onload = ok; s.onerror = () => erro(new Error('sem internet pro QR')); document.head.appendChild(s) }) }
-async function mostrarAceite(token, nome, item) {
+async function mostrarAceite(id, token, nome, item) {
   const link = ACEITE_URL + token
   modal(`<h2>4 · Aceite de ${esc(nome.split(' ')[0])}</h2><div class="sub">${esc(nome)} · ${esc(item)}</div>
     <div style="display:flex;justify-content:center;margin:14px 0"><div id="qr-aceite" style="background:#fff;padding:12px;border-radius:12px"></div></div>
     <div class="sub" style="text-align:center">Peça pra ${esc(nome.split(' ')[0])} apontar a câmera do celular, ou mande o link no WhatsApp dele.</div>
     <input id="lk-aceite" readonly value="${esc(link)}" style="margin-top:10px;font-size:12px" onclick="this.select()">
+    <button class="pri" id="bt-zap" style="width:100%;margin-top:12px;background:#25d366" onclick="mandarAceite(${id}, '${esc(nome.split(' ')[0])}')">📲 mandar aceite no WhatsApp dele</button><div id="st-zap" class="sub" style="text-align:center;margin-top:6px"></div>
     <div class="row" style="margin-top:12px"><button class="sec" onclick="navigator.clipboard.writeText($('#lk-aceite').value).then(()=>toast('link copiado'))">📋 copiar link</button><button class="sec" onclick="window.open($('#lk-aceite').value)">✍️ assinar aqui</button><button class="pri" onclick="modal('');telaEpi()">Pronto</button></div>
     <div class="sub" style="margin-top:8px">Fica em "Aguardando aceite" até assinar. Assinou → entra no card dele na árvore do RH.</div>`)
   try { await carregarQR(); new QRCode($('#qr-aceite'), { text: link, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }) } catch (e) { $('#qr-aceite').textContent = e.message }
+}
+// 📲 11/12 (Lucas): o clique manda NA HORA pelo WhatsApp do Botequim (8811) — 1 mensagem pro número do cadastro, com o link do aceite
+const ZAP_TXT = { pedido: '⏳ mandando…', enviando: '⏳ mandando…', enviado: '✅ mandado no WhatsApp', simulado: '🧪 simulado (DEMO) — nada saiu', erro: '⚠️ não foi' }
+async function mandarAceite(id, nome) {
+  if (!confirm(`Mandar o aceite agora no WhatsApp de ${nome}? (sai pelo número do Botequim, 1 mensagem)`)) return
+  const b = $('#bt-zap'); b.disabled = true
+  try { const r = await api('/api/qualidade/epi/aceite-enviar/' + id, {}); acompanharZap(id) } catch (e) { b.disabled = false; toast('⚠️ ' + e.message) }
+}
+async function acompanharZap(id) {
+  for (let i = 0; i < 40; i++) {
+    let st = {}; try { st = await api('/api/qualidade/epi/aceite-envio/' + id) } catch {}
+    const el = $('#st-zap'); if (!el) return
+    el.textContent = (ZAP_TXT[st.aceite_envio] || '') + (st.aceite_envio === 'erro' || st.aceite_envio === 'simulado' ? ' · ' + (st.aceite_envio_info || '') : '')
+    if (['enviado', 'simulado', 'erro'].includes(st.aceite_envio)) { if (st.aceite_envio === 'erro' && $('#bt-zap')) $('#bt-zap').disabled = false; return }
+    await new Promise((r) => setTimeout(r, 2500))
+  }
 }
 let ASSIN = null
 async function novaEntrega() {
