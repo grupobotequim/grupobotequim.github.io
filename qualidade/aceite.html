@@ -11,13 +11,17 @@
 .pag{max-width:520px;margin:0 auto;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
 .topo{display:flex;align-items:center;gap:12px;margin-bottom:14px}.topo img{width:58px;height:58px}.topo b{font-size:18px;display:block}.topo span{color:#5b6b64;font-size:13px}
 .card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:12px}
-h1{font-size:19px;margin:0 0 10px}.lin{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #edf1ef;font-size:15px}.lin:last-child{border:0}.lin span{color:#5b6b64}
-.termo{font-size:14px;line-height:1.5;color:#33433d}
-canvas{width:100%;height:190px;border:2px dashed #b9c7c1;border-radius:12px;background:#fff;touch-action:none;display:block}
-.acoes{display:flex;gap:8px;margin-top:8px}button{font:inherit;border:0;border-radius:12px;padding:14px;font-weight:700;cursor:pointer}
-.sec{background:#e3eeea;color:#0f766e}.pri{background:#0f766e;color:#fff;width:100%;font-size:17px;margin-top:12px}.pri:disabled{opacity:.45}
+h1{font-size:19px;margin:0 0 10px}.lin{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #edf1ef;font-size:15px}.lin:last-child{border:0}.lin span{color:#5b6b64}
+.termo{font-size:14px;line-height:1.5;color:#33433d;white-space:pre-line}
+.it{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #edf1ef}.it:last-child{border:0}.it .q{font-weight:800;font-size:18px;min-width:38px;text-align:center;background:#e3eeea;color:#0f766e;border-radius:10px;padding:4px 0}.it small{color:#5b6b64;display:block}
+.cam{position:relative;border-radius:14px;overflow:hidden;background:#0b1210;aspect-ratio:3/4}.cam video,.cam img{width:100%;height:100%;object-fit:cover;display:block}.cam video{transform:scaleX(-1)}
+.cam .dica{position:absolute;left:0;right:0;bottom:0;padding:10px;text-align:center;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7));font-size:14px}
+.cam .oval{position:absolute;left:18%;right:18%;top:12%;bottom:20%;border:3px dashed rgba(255,255,255,.75);border-radius:50%}
+.acoes{display:flex;gap:8px;margin-top:10px}button{font:inherit;border:0;border-radius:12px;padding:14px;font-weight:700;cursor:pointer}
+.sec{background:#e3eeea;color:#0f766e;flex:1}.pri{background:#0f766e;color:#fff;width:100%;font-size:17px;margin-top:12px}.pri:disabled{opacity:.45}
 label.ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin-top:12px}label.ck input{width:22px;height:22px;flex:0 0 22px;margin-top:1px}
 .ok{text-align:center;padding:30px 16px}.ok div{font-size:54px}.erro{color:#b42318;font-weight:600;text-align:center;padding:24px}
+.st{font-size:14px;margin-top:8px;text-align:center;min-height:20px}.st.v{color:#15803d;font-weight:700}.st.r{color:#b42318;font-weight:700}
 .demo{background:#fde68a;color:#7a5200;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
 </style>
 </head>
@@ -26,50 +30,86 @@ label.ck{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin-top:
   <div class="topo"><img src="../logo.png" alt=""><div><b>Grupo Botequim</b><span>Recebimento de uniforme e EPI</span></div></div>
   <div id="corpo"><div class="card">carregando…</div></div>
 </div>
+<script src="vendor/face/face-api.js"></script>
 <script>
 // ✍️ 11/12/2026 — aceite digital da entrega de uniforme/EPI. O token do link (#...) é a chave; nada de segredo aqui.
+// v2 (Lucas, 11/12): vários itens num aceite só + termo geral de EPI junto (se a pessoa ainda não assinou) + assinatura por SELFIE:
+// câmera da frente, e o próprio aparelho confere que tem UM rosto na foto (face-api, modelo leve servido junto) antes de liberar.
 const FN = 'https://kuyhkltbwlkvtgbabscv.supabase.co/functions/v1/qualidade'
 const T = location.hash.slice(1).replace(/[^a-f0-9]/g, '')
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const br = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—')
-let TEM = false
+let SELFIE = null, ROSTO = { n: 0, score: 0 }, STREAM = null, MODELO = null
 function feito(nome, quando) {
+  pararCam()
   $('#corpo').innerHTML = `<div class="card ok"><div>✅</div><h1>Assinado, ${esc(String(nome || '').split(' ')[0])}!</h1><p class="termo">Seu recebimento ficou registrado${quando ? ' em ' + new Date(quando).toLocaleString('pt-BR') : ''}. Pode fechar esta página.</p></div>`
 }
+const carregarModelo = () => MODELO || (MODELO = faceapi.nets.tinyFaceDetector.loadFromUri('vendor/face'))
 async function abrir() {
   if (T.length !== 32) { $('#corpo').innerHTML = '<div class="card erro">Link incompleto. Abra de novo pelo link que você recebeu.</div>'; return }
   let e
   try { const r = await fetch(FN + '/aceite/' + T); e = await r.json(); if (!r.ok || e.erro) throw new Error(e.erro || 'erro ' + r.status) }
   catch (x) { $('#corpo').innerHTML = `<div class="card erro">${esc(x.message)}</div>`; return }
   if (e.assinado) return feito(e.nome, e.assinado_em)
-  $('#corpo').innerHTML = `<div class="card"><h1>${e.tipo === 'epi' ? '🦺' : '👕'} ${esc(e.item)} ${e.demo ? '<span class="demo">TESTE</span>' : ''}</h1>
+  carregarModelo().catch(() => {})
+  const itens = e.itens || []
+  $('#corpo').innerHTML = `<div class="card"><h1>${itens.length ? 'O que você está recebendo' : 'Termo de EPI'} ${e.demo ? '<span class="demo">TESTE</span>' : ''}</h1>
       <div class="lin"><span>Quem recebe</span><b>${esc(e.nome)}</b></div>
-      <div class="lin"><span>Casa</span><b>${esc(e.casa)}</b></div>
-      <div class="lin"><span>Quantidade</span><b>${esc(e.qtd)}</b></div>
-      <div class="lin"><span>Tamanho</span><b>${esc(e.tamanho || '—')}</b></div>
-      <div class="lin"><span>Data da entrega</span><b>${br(e.data)}</b></div>
-      <div class="lin"><span>CA</span><b>${esc(e.ca || '—')}</b></div></div>
-    <div class="card termo"><b>Termo de recebimento (NR-6)</b><br>Declaro que recebi os itens acima, em bom estado. Vou usá-los só para o trabalho, cuidar deles e avisar se estragarem ou perderem. Fui orientado sobre o uso correto. Quando sair da empresa, devolvo o que for de devolver.</div>
-    <div class="card"><b>Assine com o dedo</b><canvas id="cv"></canvas>
-      <div class="acoes"><button class="sec" onclick="limpar()">Limpar</button></div>
-      <label class="ck"><input type="checkbox" id="ck" onchange="pode()"> Recebi e concordo com o termo acima.</label>
+      <div class="lin"><span>Casa</span><b>${esc(e.casa || '—')}</b></div>
+      <div class="lin"><span>Data</span><b>${br(e.data)}</b></div></div>
+    ${itens.length ? `<div class="card">${itens.map((i) => `<div class="it"><div class="q">${esc(i.qtd)}×</div><div><b>${i.tipo === 'epi' ? '🦺' : '👕'} ${esc(i.item)}</b><small>tamanho ${esc(i.tamanho || '—')} · CA ${esc(i.ca || '—')}</small></div></div>`).join('')}</div>
+    <div class="card termo"><b>Termo de recebimento (NR-6)</b><br>Declaro que recebi os itens acima, em bom estado. Vou usá-los só para o trabalho, cuidar deles e avisar se estragarem ou perderem. Fui orientado sobre o uso correto. Quando sair da empresa, devolvo o que for de devolver.</div>` : ''}
+    ${e.termo ? `<div class="card termo"><b>Termo geral de EPI</b>\n${esc(e.termo)}</div>` : ''}
+    <div class="card"><b>Assine com uma selfie</b><div class="sub" style="color:#5b6b64;font-size:13px;margin:2px 0 8px">Câmera da frente, rosto inteiro, sem boné/óculos escuros.</div>
+      <div class="cam" id="cam"><div class="dica">toque em "Abrir câmera"</div></div>
+      <div class="acoes" id="ac-cam"><button class="sec" onclick="abrirCam()">📷 Abrir câmera</button><label class="sec" style="text-align:center;padding:14px;border-radius:12px;font-weight:700;cursor:pointer">🖼️ Usar foto<input type="file" accept="image/*" capture="user" style="display:none" onchange="arquivo(this)"></label></div>
+      <div class="st" id="st"></div>
+      <label class="ck"><input type="checkbox" id="ck" onchange="pode()"> Recebi e concordo com ${itens.length && e.termo ? 'os termos' : 'o termo'} acima.</label>
       <button class="pri" id="bt" disabled onclick="assinar()">Aceito e assino</button><div id="msg" class="erro" style="padding:8px 0 0"></div></div>`
-  const c = $('#cv'), b = c.getBoundingClientRect(), k = 2
-  c.width = b.width * k; c.height = b.height * k
-  const x = c.getContext('2d'); x.lineWidth = 5; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#111'
-  let on = false
-  const pos = (ev) => { const r = c.getBoundingClientRect(); return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k] }
-  c.onpointerdown = (ev) => { ev.preventDefault(); on = true; c.setPointerCapture(ev.pointerId); x.beginPath(); x.moveTo(...pos(ev)) }
-  c.onpointermove = (ev) => { if (!on) return; ev.preventDefault(); x.lineTo(...pos(ev)); x.stroke(); TEM = true; pode() }
-  c.onpointerup = c.onpointercancel = () => { on = false }
 }
-function limpar() { const c = $('#cv'); c.getContext('2d').clearRect(0, 0, c.width, c.height); TEM = false; pode() }
-function pode() { $('#bt').disabled = !(TEM && $('#ck').checked) }
+function pararCam() { if (STREAM) { STREAM.getTracks().forEach((t) => t.stop()); STREAM = null } }
+async function abrirCam() {
+  SELFIE = null; ROSTO = { n: 0 }; pode(); st('')
+  try {
+    STREAM = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
+    $('#cam').innerHTML = '<video id="vid" autoplay playsinline muted></video><div class="oval"></div><div class="dica">encaixe o rosto no círculo</div>'
+    $('#vid').srcObject = STREAM
+    $('#ac-cam').innerHTML = '<button class="pri" style="margin:0" onclick="bater()">📸 Tirar a selfie</button>'
+  } catch (x) { st('não abriu a câmera — use "Usar foto"', 'r') }
+}
+async function bater() {
+  const v = $('#vid'); if (!v || !v.videoWidth) return
+  const c = document.createElement('canvas'), s = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight))
+  c.width = v.videoWidth * s; c.height = v.videoHeight * s
+  const x = c.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, c.width, c.height)
+  pararCam(); await conferir(c)
+}
+async function arquivo(inp) {
+  const f = inp.files[0]; if (!f) return; pararCam()
+  const img = await new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = URL.createObjectURL(f) })
+  const c = document.createElement('canvas'), s = Math.min(1, 900 / Math.max(img.width, img.height)); c.width = img.width * s; c.height = img.height * s
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); inp.value = ''; await conferir(c)
+}
+async function conferir(c) {
+  SELFIE = c.toDataURL('image/jpeg', 0.85)
+  $('#cam').innerHTML = `<img src="${SELFIE}"><div class="dica">conferindo o rosto…</div>`
+  $('#ac-cam').innerHTML = '<button class="sec" onclick="abrirCam()">↺ Tirar de novo</button><label class="sec" style="text-align:center;padding:14px;border-radius:12px;font-weight:700;cursor:pointer">🖼️ Outra foto<input type="file" accept="image/*" capture="user" style="display:none" onchange="arquivo(this)"></label>'
+  try {
+    await carregarModelo()
+    const ds = await faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 }))
+    ROSTO = { n: ds.length, score: ds.length ? Math.round(ds[0].score * 100) / 100 : 0 }
+  } catch (x) { ROSTO = { n: 0 }; st('não consegui conferir o rosto: ' + x.message, 'r') }
+  $('#cam .dica').textContent = ROSTO.n === 1 ? '✓ rosto encontrado' : ROSTO.n > 1 ? 'tem mais de um rosto na foto' : 'não achei o rosto'
+  if (ROSTO.n === 1) st('✓ rosto encontrado', 'v'); else { st(ROSTO.n > 1 ? 'Só você na foto — tire de novo.' : 'Não achei seu rosto — tire de novo, de frente e com luz.', 'r'); SELFIE = null }
+  pode()
+}
+function st(t, c) { const e = $('#st'); if (e) { e.textContent = t; e.className = 'st ' + (c || '') } }
+function pode() { const b = $('#bt'); if (b) b.disabled = !(SELFIE && ROSTO.n === 1 && $('#ck').checked) }
 async function assinar() {
   const bt = $('#bt'); bt.disabled = true; bt.textContent = 'enviando…'; $('#msg').textContent = ''
   try {
-    const r = await fetch(FN + '/aceite/' + T, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assinatura: $('#cv').toDataURL('image/png'), concordo: true }) })
+    const r = await fetch(FN + '/aceite/' + T, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ selfie: SELFIE, rosto_n: ROSTO.n, rosto_score: ROSTO.score, concordo: true }) })
     const j = await r.json().catch(() => ({}))
     if (!r.ok || j.erro) throw new Error(j.erro || 'erro ' + r.status)
     abrir()

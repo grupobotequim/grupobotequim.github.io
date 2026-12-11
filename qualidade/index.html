@@ -338,13 +338,15 @@ const SIT = { ok: '<span class="chip v">em dia</span>', vence_logo: '<span class
 const casaPessoa = (txt) => { const t = String(txt || '').toLowerCase(); return /jardim|esmeralda/.test(t) ? 'jardim' : /caetano|scs/.test(t) ? 'scs' : /sbc|bernardo/.test(t) ? 'sbc' : /sp2|washington/.test(t) ? 'sp2' : /^cd\b|distrib/.test(t) ? 'cd' : '' }
 async function telaEpi() {
   const q = EPI_F.casa ? '?casa=' + EPI_F.casa : ''
-  const [d, cat] = await Promise.all([api('/api/qualidade/epi/entregas' + q), api('/api/qualidade/epi/catalogo')])
+  const [d, cat, acs, termo] = await Promise.all([api('/api/qualidade/epi/entregas' + q), api('/api/qualidade/epi/catalogo'), api('/api/qualidade/epi/aceites').catch(() => []), api('/api/qualidade/epi/termo').catch(() => null)])
+  ACS = acs || []; TERMO = termo
   window._CAT = cat
   const todas = EPI_F.casa ? (await api('/api/qualidade/epi/entregas')).casas : d.casas
   $('#main').innerHTML = `
   <div class="card"><div class="row"><div><h2>🦺 Uniforme e EPI</h2><div class="sub">O que cada pessoa recebeu, quando, tamanho, CA e quando trocar. Alerta de troca vencida.</div></div>
     <button class="pri" style="flex:0;white-space:nowrap" onclick="novaEntregaNota()">+ Registrar entrega</button></div></div>
   ${cardAguardando(d.entregas)}
+  ${cardTermo()}
   <div class="kpis">${todas.map((c) => `<div class="kpi" style="cursor:pointer;${EPI_F.casa === c.id ? 'border-color:var(--ac);background:var(--ac2)' : ''}" onclick="EPI_F.casa=EPI_F.casa==='${c.id}'?'':'${c.id}';telaEpi()"><b>${c.pessoas}</b><span>${esc(c.nome)} · pessoas c/ entrega</span>
     <div style="margin-top:4px">${c.a_devolver ? `<span class="chip r">${c.a_devolver} a devolver</span> ` : ''}${c.vencidas ? `<span class="chip r">${c.vencidas} vencidas</span> ` : ''}${c.vence_logo ? `<span class="chip a">${c.vence_logo} em breve</span>` : ''}${!c.vencidas && !c.vence_logo && c.itens ? '<span class="chip v">em dia</span>' : ''}</div></div>`).join('')}</div>
   ${d.alertas.length ? `<div class="aviso">⚠️ <b>${d.alertas.length} troca(s) pedindo atenção</b>${EPI_F.casa ? ' nesta casa' : ''}: ${d.alertas.slice(0, 6).map((e) => `${esc(e.pessoa_nome.split(' ')[0])} — ${esc(e.item_nome)} (${e.situacao === 'ca_vencido' ? 'CA vencido' : 'troca ' + brc(e.troca_em)})`).join(' · ')}${d.alertas.length > 6 ? '…' : ''}</div>` : ''}
@@ -354,7 +356,7 @@ async function telaEpi() {
     ${d.entregas.length ? `<table id="t-epi"><tr><th>Pessoa</th><th>Item</th><th>Tam.</th><th>Qtd</th><th>Entregue</th><th>CA</th><th>Trocar em</th><th>Situação</th><th>Recibo</th><th></th></tr>
     ${d.entregas.map((e) => `<tr data-n="${esc(e.pessoa_nome.toLowerCase())}"><td><b>${esc(e.pessoa_nome)}</b><div class="sub">${esc(nomeCasa(e.casa_id) || '')}</div></td><td>${e.tipo === 'epi' ? '🦺' : '👕'} ${esc(e.item_nome)}${e.demo ? ' <span class="chip demo">DEMO</span>' : ''}</td><td>${esc(e.tamanho || '—')}</td><td>${e.qtd}</td><td>${brc(e.data_entrega)}</td>
       <td class="sub">${esc(e.ca || '—')}${e.ca_validade ? '<br>val. ' + brc(e.ca_validade) : ''}</td><td>${e.troca_em ? br(e.troca_em) : '—'}</td><td>${SIT[e.situacao] || e.situacao}</td>
-      <td>${e.assinatura ? `<img src="${fotoUrl(e.assinatura)}" style="height:30px;background:#fff;border:1px solid var(--bord);border-radius:6px;cursor:pointer" onclick="window.open(this.src)">` : ''}${e.foto ? ` <a href="${fotoUrl(e.foto)}" target="_blank">📷</a>` : ''}${!e.assinatura && !e.foto ? (e.status === 'aguardando' ? `<button class="mini" onclick="verAceite(${e.id})">QR / link</button>` : '<span class="chip a">sem recibo</span>') : ''}</td>
+      <td>${e.assinatura ? `<img src="${fotoUrl(e.assinatura)}" style="height:30px;background:#fff;border:1px solid var(--bord);border-radius:6px;cursor:pointer" onclick="window.open(this.src)">` : ''}${e.foto ? ` <a href="${fotoUrl(e.foto)}" target="_blank">📷</a>` : ''}${!e.assinatura && !e.foto ? (e.status === 'aguardando' ? `<button class="mini" onclick="${e.aceite_id ? 'verAceite(' + e.aceite_id + ')' : 'verAceiteV1(' + e.id + ')'}">QR / link</button>` : '<span class="chip a">sem recibo</span>') : ''}</td>
       <td style="white-space:nowrap">${e.situacao === 'devolver' ? `<button class="mini" onclick="devolucao('${e.id}','devolvido')">devolveu</button> ` : ''}${e.status === 'ativo' && e.situacao !== 'devolver' ? `<button class="mini" onclick="trocar(${e.id})">trocar</button>` : ''} <button class="mini perigo" onclick="apagarEnt(${e.id})">×</button></td></tr>`).join('')}</table>` : '<div class="vazio">nenhuma entrega registrada ainda</div>'}</div>
   <div class="card"><details><summary style="cursor:pointer;font-weight:700">⚙️ Itens de uniforme e EPI (prazo de troca e CA)</summary>
     <table style="margin-top:8px"><tr><th>Item</th><th>Tipo</th><th>CA padrão</th><th>Troca (dias)</th></tr>${cat.map((c) => `<tr><td>${esc(c.nome)}</td><td>${c.tipo === 'epi' ? '🦺 EPI' : '👕 Uniforme'}</td>
@@ -394,39 +396,67 @@ async function devolucao(ids, resultado) {
 }
 async function trocar(id) { if (!confirm('Marcar como trocado? (depois registre a nova entrega)')) return; await api('/api/qualidade/epi/entregas/' + id, { status: 'trocado' }); novaEntrega(); telaEpi() }
 async function apagarEnt(id) { if (!confirm('Apagar este registro?')) return; await api('/api/qualidade/epi/entregas/' + id, { apagar: true }); telaEpi() }
-// 🧾 11/12 (Lucas): Registrar entrega = NOTA → ITEM → PESSOA → aceite assinado no celular da pessoa (link/QR).
-// Tamanho, quantidade e CA vêm da nota (qtd padrão 1). Assinou → entra no card da pessoa na árvore do RH e a nota baixa o saldo.
+// 🧾 11/12 (Lucas): Registrar entrega = NOTA → ITENS → PESSOA → aceite (selfie) no celular da pessoa (link/QR ou WhatsApp 8811).
+// v2 11/12: notas em quadradinhos com busca; vários itens de uma vez (+/−, limitado ao saldo); 1 aceite só; termo geral de EPI junto.
 const ACEITE_URL = 'https://grupobotequim.github.io/qualidade/aceite.html#'
-let NOTAS = [], NOTA = null, ITEM_N = null
+let NOTAS = [], NOTA = null, CARRINHO = {}, ACS = [], TERMO = null
+const rs = (v) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const itensTxt = (its) => (its || []).map((i) => `${i.qtd || 1}× ${esc(i.item_nome)}${i.tamanho ? ' (' + esc(i.tamanho) + ')' : ''}`).join(' · ')
 function cardAguardando(ents) {
-  const ag = ents.filter((e) => e.status === 'aguardando')
-  if (!ag.length) return ''
-  return `<div class="card" style="border:2px solid #e8a33d"><h2>✍️ Aguardando aceite <span class="chip a">${ag.length}</span></h2><div class="sub">Entregas que a pessoa ainda não assinou no celular. Toque em "QR / link" pra mostrar de novo.</div>
-    ${ag.map((e) => `<div class="row" style="align-items:center;border-top:1px solid var(--bord);padding:8px 0;margin-top:6px"><div style="flex:3"><b>${esc(e.pessoa_nome)}</b> <span class="sub">${esc(nomeCasa(e.casa_id) || '')}</span><div>${itemTxt(e)}${e.demo ? ' <span class="chip demo">DEMO</span>' : ''} <span class="sub">· desde ${brc(e.data_entrega)}</span>${e.aceite_envio === 'enviado' ? ' <span class="chip v">📲 mandado no WhatsApp</span>' : ''}</div></div>
-      <button class="mini" style="flex:0;white-space:nowrap" onclick="verAceite(${e.id})">QR / link</button><button class="mini perigo" style="flex:0" onclick="apagarEnt(${e.id})">×</button></div>`).join('')}</div>`
+  const v1 = ents.filter((e) => e.status === 'aguardando' && !e.aceite_id)
+  const ag = ACS.filter((c) => c.status === 'aguardando')
+  if (!ag.length && !v1.length) return ''
+  return `<div class="card" style="border:2px solid #e8a33d"><h2>✍️ Aguardando aceite <span class="chip a">${ag.length + v1.length}</span></h2><div class="sub">Ainda não assinaram (selfie) no celular. Toque em "QR / link" pra mostrar de novo ou mandar no WhatsApp.</div>
+    ${ag.map((c) => `<div class="row" style="align-items:center;border-top:1px solid var(--bord);padding:8px 0;margin-top:6px"><div style="flex:3"><b>${esc(c.pessoa_nome)}</b> <span class="sub">${esc(nomeCasa(c.casa_id) || '')}</span>${c.demo ? ' <span class="chip demo">DEMO</span>' : ''}
+      <div>${itensTxt(c.itens) || ''}${c.inclui_termo ? (c.itens.length ? ' · ' : '') + '📜 termo de EPI' : ''}${c.aceite_envio === 'enviado' ? ' <span class="chip v">📲 mandado no WhatsApp</span>' : ''}</div></div>
+      <button class="mini" style="flex:0;white-space:nowrap" onclick="verAceite(${c.id})">QR / link</button><button class="mini perigo" style="flex:0" onclick="apagarAceite(${c.id})">×</button></div>`).join('')}
+    ${v1.map((e) => `<div class="row" style="align-items:center;border-top:1px solid var(--bord);padding:8px 0;margin-top:6px"><div style="flex:3"><b>${esc(e.pessoa_nome)}</b><div>${itemTxt(e)}</div></div><button class="mini" style="flex:0;white-space:nowrap" onclick="verAceiteV1(${e.id})">QR / link</button><button class="mini perigo" style="flex:0" onclick="apagarEnt(${e.id})">×</button></div>`).join('')}</div>`
 }
+// 📜 termo GERAL de EPI: todo mundo da árvore do RH assina (gerente inclusive) — contador + quem falta; envio só no clique
+function cardTermo() {
+  if (!TERMO || !TERMO.total) return ''
+  const f = TERMO.faltam || []
+  return `<div class="card" id="card-termo"><details><summary style="cursor:pointer"><b>📜 Termo de EPI: ${TERMO.assinados} de ${TERMO.total} assinaram</b> <span class="chip ${f.length ? 'a' : 'v'}">${f.length ? f.length + ' faltam' : 'todos assinaram'}</span>${TERMO.texto_ok ? '' : ' <span class="chip r">texto do termo ainda não cadastrado</span>'}</summary>
+    <div class="sub" style="margin:6px 0">Quem receber uniforme já assina o termo junto. Pra quem falta, gere o aceite só do termo (QR ou WhatsApp, um por vez).</div>
+    <input placeholder="🔎 buscar" oninput="document.querySelectorAll('#t-termo tr[data-n]').forEach((tr)=>tr.style.display=tr.dataset.n.includes(this.value.toLowerCase())?'':'none')" style="margin-bottom:6px">
+    <table id="t-termo"><tr><th>Pessoa</th><th>Casa</th><th></th></tr>${f.map((t) => `<tr data-n="${esc(t.nome.toLowerCase())}"><td><b>${esc(t.nome)}</b> <span class="sub">${esc(t.tipo || '')}</span></td><td class="sub">${esc(t.casa || '')}</td>
+      <td style="white-space:nowrap">${t.aceite ? `<button class="mini" onclick="verAceite(${t.aceite.id})">QR / link</button>` : `<button class="mini" ${TERMO.texto_ok ? '' : 'disabled'} onclick="aceiteTermo('${esc(t.rh_id)}')">gerar aceite</button>`}</td></tr>`).join('')}</table></details></div>`
+}
+async function aceiteTermo(rh) { try { const r = await api('/api/qualidade/epi/termo/' + encodeURIComponent(rh), {}); const t = (TERMO.faltam || []).find((x) => x.rh_id === rh) || {}; mostrarAceite(r.id, r.token, t.nome || '', '📜 termo geral de EPI'); telaEpi() } catch (e) { toast('⚠️ ' + e.message) } }
+async function apagarAceite(id) { if (!confirm('Apagar este aceite que ainda não foi assinado? (os itens voltam pro saldo da nota)')) return; try { await api('/api/qualidade/epi/aceites/' + id + '/apagar', {}); telaEpi() } catch (e) { toast('⚠️ ' + e.message) } }
 async function novaEntregaNota() {
   modal('<h2>Registrar entrega</h2><div class="vazio">carregando as notas…</div>')
   try { NOTAS = (await api('/api/qualidade/epi/notas')).notas } catch (e) { NOTAS = []; return modal(`<h2>Registrar entrega</h2><div class="aviso">⚠️ ${esc(e.message)}</div><div class="row" style="margin-top:12px"><button onclick="modal('')">Fechar</button><button class="sec" onclick="novaEntrega()">lançar sem nota</button></div>`) }
   modal(`<h2>1 · Escolha a nota fiscal</h2><div class="sub">Aparece enquanto a nota tiver item pra entregar.</div>
-    ${NOTAS.length ? NOTAS.map((n) => `<div class="kpi nf" style="cursor:pointer;margin-top:10px;text-align:left" onclick="escolherNota(${n.id})"><b style="font-size:17px">NF ${esc(n.numero)}</b> ${n.demo ? '<span class="chip demo">EXEMPLO</span>' : ''}
-      <div class="sub">${esc(n.fornecedor || '')} · ${brc(n.data)}</div><div style="margin-top:4px"><span class="chip v">${n.saldo} de ${n.comprado} pra entregar</span></div></div>`).join('') : '<div class="vazio">nenhuma nota com item pra entregar</div>'}
+    <input id="nf-busca" placeholder="🔎 número, fornecedor ou item" oninput="filtrarNotas(this.value)" style="margin-top:10px">
+    <div id="nf-grade" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:10px;max-height:58vh;overflow:auto"></div>
     <div class="row" style="margin-top:14px"><button onclick="modal('')">Cancelar</button><button class="sec" onclick="novaEntrega()">lançar sem nota</button></div>`)
+  filtrarNotas('')
 }
-function escolherNota(id) {
-  NOTA = NOTAS.find((n) => n.id === id)
-  modal(`<h2>2 · Qual item?</h2><div class="sub">NF ${esc(NOTA.numero)}${NOTA.demo ? ' <span class="chip demo">EXEMPLO</span>' : ''} · ${esc(NOTA.fornecedor || '')}</div>
-    <table style="margin-top:8px"><tr><th>Item</th><th>Tam.</th><th>Comprado</th><th>Entregue</th><th>Sobra</th></tr>
-    ${NOTA.itens.map((i) => `<tr class="it-nota" style="${i.saldo ? 'cursor:pointer' : 'opacity:.45'}" ${i.saldo ? `onclick="escolherItemNota(${i.id})"` : ''}><td>${i.tipo === 'epi' ? '🦺' : '👕'} <b>${esc(i.descricao)}</b>${i.ca ? `<div class="sub">CA ${esc(i.ca)}</div>` : ''}</td><td>${esc(i.tamanho || '—')}</td><td>${i.qtd}</td><td>${i.entregue}${i.aguardando ? ` <span class="sub">+${i.aguardando} aguardando</span>` : ''}</td><td><b>${i.saldo}</b></td></tr>`).join('')}</table>
-    <div class="row" style="margin-top:14px"><button onclick="novaEntregaNota()">← notas</button></div>`)
+function filtrarNotas(v) {
+  const n = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), q = n(v)
+  const ns = NOTAS.filter((x) => !q || n([x.numero, x.fornecedor, ...(x.itens || []).map((i) => i.descricao)].join(' ')).includes(q))
+  $('#nf-grade').innerHTML = ns.map((x) => `<div class="kpi nf" style="cursor:pointer;text-align:left;margin:0" onclick="escolherNota(${x.id})"><b style="font-size:17px">NF ${esc(x.numero)}</b> ${x.demo ? '<span class="chip demo">EXEMPLO</span>' : ''}
+    <div class="sub" style="margin-top:2px">${esc(x.fornecedor || '')}</div><div class="sub">${brc(x.data)} · ${rs(x.valor)}</div>
+    <div style="margin-top:6px"><span class="chip v">${x.saldo} de ${x.comprado} pra entregar</span></div></div>`).join('') || '<div class="vazio">nenhuma nota com item pra entregar</div>'
 }
-async function escolherItemNota(id) {
-  ITEM_N = NOTA.itens.find((i) => i.id === id)
+function escolherNota(id) { NOTA = NOTAS.find((n) => n.id === id); CARRINHO = {}; pintarItens() }
+function pintarItens() {
+  const tot = Object.values(CARRINHO).reduce((s, q) => s + q, 0), nIt = Object.values(CARRINHO).filter(Boolean).length
+  modal(`<h2>2 · Quais itens e quantos?</h2><div class="sub">NF ${esc(NOTA.numero)}${NOTA.demo ? ' <span class="chip demo">EXEMPLO</span>' : ''} · ${esc(NOTA.fornecedor || '')}</div>
+    <table style="margin-top:8px"><tr><th>Item</th><th>Tam.</th><th>Sobra</th><th style="text-align:center">Entregar</th></tr>
+    ${NOTA.itens.map((i) => { const q = CARRINHO[i.id] || 0; return `<tr class="it-nota" style="${i.saldo ? '' : 'opacity:.45'}"><td>${i.tipo === 'epi' ? '🦺' : '👕'} <b>${esc(i.descricao)}</b>${i.ca ? `<div class="sub">CA ${esc(i.ca)}</div>` : ''}</td><td>${esc(i.tamanho || '—')}</td><td>${i.saldo - q}${i.aguardando ? ` <span class="sub">(+${i.aguardando} aguardando)</span>` : ''}</td>
+      <td style="white-space:nowrap;text-align:center"><button class="mini q-menos" ${q ? '' : 'disabled'} onclick="qtdItem(${i.id},-1)">−</button> <b style="display:inline-block;min-width:26px;text-align:center;font-size:17px">${q}</b> <button class="mini q-mais" ${q < i.saldo ? '' : 'disabled'} onclick="qtdItem(${i.id},1)">+</button></td></tr>` }).join('')}</table>
+    <div class="row" style="margin-top:14px"><button onclick="novaEntregaNota()">← notas</button><button class="pri" id="bt-avancar" ${tot ? '' : 'disabled'} onclick="escolherPessoaNota()">Avançar${tot ? ` (${tot} ${tot > 1 ? 'peças' : 'peça'}, ${nIt} ${nIt > 1 ? 'itens' : 'item'})` : ''}</button></div>`)
+}
+function qtdItem(id, d) { const i = NOTA.itens.find((x) => x.id === id); CARRINHO[id] = Math.max(0, Math.min(i.saldo, (CARRINHO[id] || 0) + d)); pintarItens() }
+async function escolherPessoaNota() {
   if (!PESSOAS) { try { PESSOAS = (await api('/api/pessoas')).pessoas.filter((p) => p.ativo) } catch { PESSOAS = [] } }
-  modal(`<h2>3 · Pra quem?</h2><div class="sub">${ITEM_N.tipo === 'epi' ? '🦺' : '👕'} <b>${esc(ITEM_N.descricao)}</b> · tam. ${esc(ITEM_N.tamanho || '—')} · sobra ${ITEM_N.saldo}</div>
+  const sel = NOTA.itens.filter((i) => CARRINHO[i.id])
+  modal(`<h2>3 · Pra quem?</h2><div class="sub">${sel.map((i) => `${CARRINHO[i.id]}× ${esc(i.descricao)}${i.tamanho ? ' (' + esc(i.tamanho) + ')' : ''}`).join(' · ')}</div>
     <input id="p-busca" placeholder="🔎 digite o nome" oninput="listarPessoasNota(this.value)" style="margin-top:10px" autofocus>
     <div id="p-lista" style="max-height:46vh;overflow:auto;margin-top:6px"></div>
-    <div class="row" style="margin-top:10px;align-items:center"><button onclick="escolherNota(${NOTA.id})">← itens</button><span class="sub" style="flex:0;white-space:nowrap">quantidade</span><input id="p-qtd" type="number" min="1" max="${ITEM_N.saldo}" value="1" style="flex:0;max-width:80px"></div>`)
+    <div class="row" style="margin-top:10px"><button onclick="pintarItens()">← itens</button></div>`)
   listarPessoasNota('')
 }
 function listarPessoasNota(v) {
@@ -435,39 +465,43 @@ function listarPessoasNota(v) {
   $('#p-lista').innerHTML = ps.map((p) => `<div class="pessoa-op" style="padding:10px;border-bottom:1px solid var(--bord);cursor:pointer" onclick="gerarAceite(${p.id})"><b>${esc(p.nome)}</b> <span class="sub">${esc(p.casa || '')} · ${esc(p.cargo || '')}</span></div>`).join('') || '<div class="vazio">ninguém com esse nome</div>'
 }
 async function gerarAceite(pid) {
-  const p = PESSOAS.find((x) => x.id === pid), qtd = Math.max(1, +$('#p-qtd').value || 1)
-  if (!confirm(`Entregar ${qtd}× ${ITEM_N.descricao} (${ITEM_N.tamanho || '—'}) pra ${p.nome}?`)) return
+  const p = PESSOAS.find((x) => x.id === pid), sel = NOTA.itens.filter((i) => CARRINHO[i.id])
+  const txt = sel.map((i) => `${CARRINHO[i.id]}× ${i.descricao}${i.tamanho ? ' (' + i.tamanho + ')' : ''}`).join(', ')
+  if (!confirm(`Entregar pra ${p.nome}:\n${txt}?`)) return
   try {
     let por = ''; try { por = localStorage.getItem('qual_entrega_por') || '' } catch {}
-    const r = await api('/api/qualidade/epi/aceite', { nota_item_id: ITEM_N.id, pessoa_id: p.id, pessoa_nome: p.nome, casa_id: casaPessoa(p.casa) || EPI_F.casa || '', qtd, entregue_por: por })
-    mostrarAceite(r.id, r.token, p.nome, `${qtd}× ${ITEM_N.descricao}${ITEM_N.tamanho ? ' (' + ITEM_N.tamanho + ')' : ''}`); telaEpi()
+    const r = await api('/api/qualidade/epi/aceite', { itens: sel.map((i) => ({ nota_item_id: i.id, qtd: CARRINHO[i.id] })), pessoa_id: p.id, pessoa_nome: p.nome, casa_id: casaPessoa(p.casa) || EPI_F.casa || '', entregue_por: por })
+    mostrarAceite(r.id, r.token, p.nome, txt + (r.termo ? ' + 📜 termo de EPI' : '')); telaEpi()
   } catch (e) { toast('⚠️ ' + e.message) }
 }
 async function verAceite(id) {
-  try { const r = await api('/api/qualidade/epi/aceite-link/' + id); const e = (await api('/api/qualidade/epi/entregas')).entregas.find((x) => x.id === id) || {}; mostrarAceite(id, r.token, e.pessoa_nome || '', `${e.qtd || 1}× ${e.item_nome || ''}${e.tamanho ? ' (' + e.tamanho + ')' : ''}`) } catch (e) { toast('⚠️ ' + e.message) }
+  try { const c = await api('/api/qualidade/epi/aceites/' + id + '?renovar=1'); if (!c.token) return toast('já foi assinado'); mostrarAceite(id, c.token, c.pessoa_nome || '', itensTxt(c.itens) + (c.inclui_termo ? (c.itens.length ? ' + ' : '') + '📜 termo de EPI' : '')) } catch (e) { toast('⚠️ ' + e.message) }
+}
+async function verAceiteV1(id) { // links da 1ª versão (1 item por link)
+  try { const r = await api('/api/qualidade/epi/aceite-link/' + id); const e = (await api('/api/qualidade/epi/entregas')).entregas.find((x) => x.id === id) || {}; mostrarAceite(null, r.token, e.pessoa_nome || '', `${e.qtd || 1}× ${e.item_nome || ''}`, id) } catch (e) { toast('⚠️ ' + e.message) }
 }
 function carregarQR() { return window.QRCode ? Promise.resolve() : new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'; s.onload = ok; s.onerror = () => erro(new Error('sem internet pro QR')); document.head.appendChild(s) }) }
-async function mostrarAceite(id, token, nome, item) {
-  const link = ACEITE_URL + token
-  modal(`<h2>4 · Aceite de ${esc(nome.split(' ')[0])}</h2><div class="sub">${esc(nome)} · ${esc(item)}</div>
+async function mostrarAceite(id, token, nome, item, idV1) {
+  const link = ACEITE_URL + token, pn = esc(String(nome).split(' ')[0])
+  modal(`<h2>4 · Aceite de ${pn}</h2><div class="sub">${esc(nome)} · ${esc(item)}</div>
     <div style="display:flex;justify-content:center;margin:14px 0"><div id="qr-aceite" style="background:#fff;padding:12px;border-radius:12px"></div></div>
-    <div class="sub" style="text-align:center">Peça pra ${esc(nome.split(' ')[0])} apontar a câmera do celular, ou mande o link no WhatsApp dele.</div>
+    <div class="sub" style="text-align:center">Peça pra ${pn} apontar a câmera do celular, ou mande no WhatsApp dele. Ele assina com uma selfie.</div>
     <input id="lk-aceite" readonly value="${esc(link)}" style="margin-top:10px;font-size:12px" onclick="this.select()">
-    <button class="pri" id="bt-zap" style="width:100%;margin-top:12px;background:#25d366" onclick="mandarAceite(${id}, '${esc(nome.split(' ')[0])}')">📲 mandar aceite no WhatsApp dele</button><div id="st-zap" class="sub" style="text-align:center;margin-top:6px"></div>
-    <div class="row" style="margin-top:12px"><button class="sec" onclick="navigator.clipboard.writeText($('#lk-aceite').value).then(()=>toast('link copiado'))">📋 copiar link</button><button class="sec" onclick="window.open($('#lk-aceite').value)">✍️ assinar aqui</button><button class="pri" onclick="modal('');telaEpi()">Pronto</button></div>
-    <div class="sub" style="margin-top:8px">Fica em "Aguardando aceite" até assinar. Assinou → entra no card dele na árvore do RH.</div>`)
+    <button class="pri" id="bt-zap" style="width:100%;margin-top:12px;background:#25d366" onclick="mandarAceite(${id || 'null'}, '${pn}', ${idV1 || 'null'})">📲 mandar aceite no WhatsApp dele</button><div id="st-zap" class="sub" style="text-align:center;margin-top:6px"></div>
+    <div class="row" style="margin-top:12px"><button class="sec" onclick="navigator.clipboard.writeText($('#lk-aceite').value).then(()=>toast('link copiado'))">📋 copiar link</button><button class="sec" onclick="window.open($('#lk-aceite').value)">🤳 assinar aqui</button><button class="pri" onclick="modal('');telaEpi()">Pronto</button></div>
+    <div class="sub" style="margin-top:8px">Fica em "Aguardando aceite" até assinar. Assinou → entra no card dele na árvore do RH e a nota baixa o saldo.</div>`)
   try { await carregarQR(); new QRCode($('#qr-aceite'), { text: link, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M }) } catch (e) { $('#qr-aceite').textContent = e.message }
 }
 // 📲 11/12 (Lucas): o clique manda NA HORA pelo WhatsApp do Botequim (8811) — 1 mensagem pro número do cadastro, com o link do aceite
 const ZAP_TXT = { pedido: '⏳ mandando…', enviando: '⏳ mandando…', enviado: '✅ mandado no WhatsApp', simulado: '🧪 simulado (DEMO) — nada saiu', erro: '⚠️ não foi' }
-async function mandarAceite(id, nome) {
+async function mandarAceite(id, nome, idV1) {
   if (!confirm(`Mandar o aceite agora no WhatsApp de ${nome}? (sai pelo número do Botequim, 1 mensagem)`)) return
   const b = $('#bt-zap'); b.disabled = true
-  try { const r = await api('/api/qualidade/epi/aceite-enviar/' + id, {}); acompanharZap(id) } catch (e) { b.disabled = false; toast('⚠️ ' + e.message) }
+  try { if (id) await api('/api/qualidade/epi/aceites/' + id + '/enviar', {}); else await api('/api/qualidade/epi/aceite-enviar/' + idV1, {}); acompanharZap(id, idV1) } catch (e) { b.disabled = false; toast('⚠️ ' + e.message) }
 }
-async function acompanharZap(id) {
+async function acompanharZap(id, idV1) {
   for (let i = 0; i < 40; i++) {
-    let st = {}; try { st = await api('/api/qualidade/epi/aceite-envio/' + id) } catch {}
+    let st = {}; try { st = await (id ? api('/api/qualidade/epi/aceites/' + id) : api('/api/qualidade/epi/aceite-envio/' + idV1)) } catch {}
     const el = $('#st-zap'); if (!el) return
     el.textContent = (ZAP_TXT[st.aceite_envio] || '') + (st.aceite_envio === 'erro' || st.aceite_envio === 'simulado' ? ' · ' + (st.aceite_envio_info || '') : '')
     if (['enviado', 'simulado', 'erro'].includes(st.aceite_envio)) { if (st.aceite_envio === 'erro' && $('#bt-zap')) $('#bt-zap').disabled = false; return }
