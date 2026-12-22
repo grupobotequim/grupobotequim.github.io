@@ -20,14 +20,14 @@ p{color:#b9b2a3;font-size:17px;margin:0}button{margin-top:18px;border:0;border-r
 <main><div><div class="r" id="r"></div><p id="m">abrindo…</p><button id="b" hidden>tentar de novo</button></div></main>
 <script>
 // 21/12/2026 (matriz do Cláudio): portal do funcionário, pesquisa de clima e vaga. Link fixo: grupobotequim.github.io/rh-portal/#<caminho>
-// (#<token> = portal da pessoa · #clima/<token> · #vaga/<token>). Lê o endereço atual do servidor no ntfy (o mesmo da caixinha) e abre <endereço>/cx/f/<caminho>/.
+// (#<token> = portal da pessoa · #v<id>_<validade>_<assinatura> = visto do RH pelo card da árvore, 15 min · #clima/<token> · #vaga/<token>). Lê o endereço atual do servidor no ntfy (o mesmo da caixinha) e abre <endereço>/cx/f/<caminho>/.
 (function () {
   var topico = 'vxDCgPaKjIoruTC5wzxFGXFhxk';
   var m = document.getElementById('m'), b = document.getElementById('b'), r = document.getElementById('r');
   function erro(t) { m.textContent = t; r.hidden = true; b.hidden = false; }
   b.onclick = function () { location.reload(); };
   var cam = location.hash.replace(/^#\/?/, '');
-  if (!/^((clima|vaga)\/)?[A-Za-z0-9_-]{8,40}$/.test(cam)) return erro('link incompleto — peça o link de novo ao RH');
+  if (!/^((clima|vaga)\/)?[A-Za-z0-9_-]{8,80}$/.test(cam)) return erro('link incompleto — peça o link de novo ao RH');
   fetch('https://ntfy.sh/' + topico + '/json?poll=1&since=latest', { cache: 'no-store', referrerPolicy: 'no-referrer' })
     .then(function (x) { if (!x.ok) throw 0; return x.text(); })
     .then(function (t) {
