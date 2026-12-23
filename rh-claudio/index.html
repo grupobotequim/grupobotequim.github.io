@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RH · Grupo Botequim</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="RH Botequim">
+<link rel="manifest" href="/rh-claudio/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/rh-claudio/icone-180.png">
+<link rel="icon" href="/rh-claudio/icone-192.png">
+<style>
+html,body { margin:0; height:100%; background:#f4f5f9; color:#1d2433; font-family:-apple-system,system-ui,"Segoe UI",sans-serif; }
+main { min-height:100%; display:grid; place-items:center; text-align:center; padding:24px; box-sizing:border-box; }
+.r { width:42px; height:42px; border-radius:50%; border:4px solid #dfe3ee; border-top-color:#3b4bd8; margin:0 auto 18px; animation:g 1s linear infinite; }
+@keyframes g { to { transform:rotate(360deg); } }
+p { color:#6b7387; font-size:17px; margin:0; }
+button { margin-top:18px; border:0; border-radius:14px; padding:14px 22px; min-height:48px; font:inherit; font-size:17px; font-weight:700; background:#3b4bd8; color:#fff; }
+</style>
+</head>
+<body>
+<main><div><div class="r" id="r"></div><p id="m">abrindo o RH…</p><button id="b" hidden>tentar de novo</button></div></main>
+<script>
+// RH DO CLÁUDIO (23/12/2026). Mesmo jeito do app da família: lê o endereço atual do servidor no ntfy e vai pra lá.
+// Depois da senha o servidor manda pra cá com #t=<token>; guardo no aparelho e tiro do endereço. Daí em diante abro <túnel>/rhc/t/<token>
+// (vira cookie no endereço novo, sem senha de novo). Token recusado = #sair: apago e peço senha.
+(function () {
+  var TOPICO = 'XdSvV2pBku0TJIx167x8KuQTxJCIECbV', CHAVE = 'botequim-rh-claudio';
+  var m = document.getElementById('m'), b = document.getElementById('b'), r = document.getElementById('r');
+  function erro(t) { m.textContent = t; r.hidden = true; b.hidden = false; }
+  b.onclick = function () { location.reload(); };
+  var tok = null;
+  try {
+    var h = location.hash || '', x = /^#t=([A-Za-z0-9_-]{43})$/.exec(h);
+    if (x) localStorage.setItem(CHAVE, x[1]);
+    if (h === '#sair') localStorage.removeItem(CHAVE);
+    if (h) history.replaceState(null, '', location.pathname);
+    tok = localStorage.getItem(CHAVE);
+    if (tok && !/^[A-Za-z0-9_-]{43}$/.test(tok)) { localStorage.removeItem(CHAVE); tok = null; }
+  } catch (e) {}
+  fetch('https://ntfy.sh/' + TOPICO + '/json?poll=1&since=latest', { cache: 'no-store', referrerPolicy: 'no-referrer' })
+    .then(function (x) { if (!x.ok) throw 0; return x.text(); })
+    .then(function (t) {
+      var ev = t.split('\n').filter(Boolean).map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } }).filter(function (e) { return e && e.event === 'message'; }).pop();
+      var u = ev && String(ev.message || '').trim();
+      if (!u || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/.test(u)) return erro('o sistema está reiniciando — tenta de novo em 2 minutos');
+      location.replace(u.replace(/\/$/, '') + (tok ? '/rhc/t/' + tok : '/rhc'));
+    })
+    .catch(function () { erro('sem internet — tenta de novo'); });
+})();
+</script>
+</body>
+</html>
