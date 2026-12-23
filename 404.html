@@ -8,6 +8,10 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" href="/logo.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" id="at" content="Botequim">
+<link rel="apple-touch-icon" href="/logo.png">
 <style>
 html,body{margin:0;height:100%;background:#0b0b0d;color:#f3efe6;font-family:-apple-system,system-ui,"Segoe UI",sans-serif}
 main{min-height:100%;display:grid;place-items:center;text-align:center;padding:24px}
@@ -30,13 +34,32 @@ p{color:#b9b2a3;font-size:17px;margin:0}button{margin-top:18px;border:0;border-r
   if (!/^\/[A-Za-z0-9_\-\/.]*$/.test(cam)) cam = '/';
   var q = location.search.replace(/([?&])__v=[^&]*&?/, '$1').replace(/[?&]$/, '');
   if (q && !/^\?[A-Za-z0-9_\-=&%.]*$/.test(q)) q = '';
+  // 23/12/2026: app do gerente (/g/<link>/app/) tem usuário e senha; a sessão fica guardada AQUI (endereço fixo) e vai junto quando o túnel troca
+  var ga = cam.match(/^\/g\/([A-Za-z0-9_-]{20,64})\/app(\/|$)/), gk = null, primeira = false;
+  if (ga) {
+    var ch = 'ga-' + ga[1].slice(0, 8), hk = location.hash.match(/^#k=([A-Za-z0-9_-]{43})$/);
+    document.title = 'Gerente'; document.getElementById('at').setAttribute('content', 'Gerente');
+    try {
+      if (hk) { localStorage.setItem(ch, hk[1]); primeira = true; }
+      if (location.hash === '#sair') localStorage.removeItem(ch);
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      gk = localStorage.getItem(ch);
+    } catch (e) {}
+    if (gk && !/^[A-Za-z0-9_-]{43}$/.test(gk)) gk = null;
+  }
+  var sozinho = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   fetch('https://ntfy.sh/' + topico + '/json?poll=1&since=latest', { cache: 'no-store', referrerPolicy: 'no-referrer' })
     .then(function (x) { if (!x.ok) throw 0; return x.text(); })
     .then(function (t) {
       var ev = t.split('\n').filter(Boolean).map(function (l) { try { return JSON.parse(l); } catch (e) { return null; } }).filter(function (e) { return e && e.event === 'message'; }).pop();
       var u = ev && String(ev.message || '').trim();
       if (!u || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/.test(u)) return erro('o sistema está reiniciando — tenta de novo em 2 minutos');
-      location.replace(u.replace(/\/$/, '') + '/cx' + cam + q);
+      var vai = u.replace(/\/$/, '') + '/cx' + cam + q + (gk ? (q ? '&' : '?') + 'k=' + gk : '');
+      if (primeira && !sozinho) { // 1ª vez neste celular: dá pra pôr na tela de início com o endereço FIXO
+        r.hidden = true; m.innerHTML = 'Pronto. Pra deixar no celular: toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.';
+        b.textContent = 'Abrir'; b.hidden = false; b.onclick = function () { location.replace(vai); }; return;
+      }
+      location.replace(vai);
     })
     .catch(function () { erro('sem internet — tenta de novo'); });
 })();
